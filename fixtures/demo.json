@@ -1,0 +1,397 @@
+[
+  {
+    "seed": {
+      "scene": "demo-A-normal",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          0
+        ],
+        "G": 6,
+        "Q": 0,
+        "T": 0,
+        "Y": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-B-normal",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          6
+        ],
+        "G": 0,
+        "Q": 0,
+        "T": 0,
+        "Y": 5
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "D": 0,
+        "tank_bypass": false
+      },
+      {
+        "U": 0,
+        "D": 2,
+        "tank_bypass": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-C-normal",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          6
+        ],
+        "G": 0,
+        "Q": 4,
+        "T": 2,
+        "Y": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 6,
+        "D": 1
+      },
+      {
+        "U": 6,
+        "D": 1
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-line-normal",
+      "mode": "line",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          0
+        ],
+        "G": 6,
+        "Q": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 0
+      },
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 2
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-valves-normal",
+      "mode": "valves",
+      "limit": 8,
+      "initial": {
+        "G": 6
+      }
+    },
+    "steps": [
+      {
+        "p": 3,
+        "exhaust_fault": false
+      },
+      {
+        "p": 3,
+        "exhaust_fault": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-tail-normal",
+      "mode": "tail",
+      "limit": 8,
+      "initial": {
+        "T": 0,
+        "Y": 5
+      }
+    },
+    "steps": [
+      {
+        "m": 2,
+        "H": 6,
+        "D": 0,
+        "tank_bypass": false
+      },
+      {
+        "m": 0,
+        "H": -6,
+        "D": 2,
+        "tank_bypass": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-A-failure",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          0
+        ],
+        "G": 6,
+        "Q": 0,
+        "T": 0,
+        "Y": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": true
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": true
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      },
+      {
+        "U": 6,
+        "D": 0,
+        "exhaust_fault": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-B-failure",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          6
+        ],
+        "G": 0,
+        "Q": 0,
+        "T": 0,
+        "Y": 5
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "D": 0,
+        "tank_bypass": true
+      },
+      {
+        "U": 0,
+        "D": 2,
+        "tank_bypass": true
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-C-failure",
+      "mode": "joint",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          6
+        ],
+        "G": 0,
+        "Q": 4,
+        "T": 2,
+        "Y": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 0,
+        "D": 1
+      },
+      {
+        "U": 6,
+        "D": 1
+      },
+      {
+        "U": 6,
+        "D": 1
+      }
+    ],
+    "interrupt": 5
+  },
+  {
+    "seed": {
+      "scene": "demo-line-failure",
+      "mode": "line",
+      "limit": 8,
+      "initial": {
+        "V": [
+          6,
+          6,
+          0
+        ],
+        "G": 6,
+        "Q": 0
+      }
+    },
+    "steps": [
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 0
+      },
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 0
+      },
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 0
+      },
+      {
+        "U": 6,
+        "gas_in": 0,
+        "gas_out": 2
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-valves-failure",
+      "mode": "valves",
+      "limit": 8,
+      "initial": {
+        "G": 6
+      }
+    },
+    "steps": [
+      {
+        "p": 3,
+        "exhaust_fault": true
+      },
+      {
+        "p": 3,
+        "exhaust_fault": true
+      },
+      {
+        "p": 3,
+        "exhaust_fault": false
+      },
+      {
+        "p": 3,
+        "exhaust_fault": false
+      }
+    ]
+  },
+  {
+    "seed": {
+      "scene": "demo-tail-failure",
+      "mode": "tail",
+      "limit": 8,
+      "initial": {
+        "T": 0,
+        "Y": 5
+      }
+    },
+    "steps": [
+      {
+        "m": 2,
+        "H": 6,
+        "D": 0,
+        "tank_bypass": true
+      },
+      {
+        "m": 0,
+        "H": -6,
+        "D": 2,
+        "tank_bypass": true
+      }
+    ]
+  }
+]
