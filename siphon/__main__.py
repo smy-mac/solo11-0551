@@ -4,7 +4,7 @@ import argparse
 import sqlite3
 from pathlib import Path
 
-from . import audit, contracts, service
+from . import archive, audit, contracts, service
 from .contracts import Error, dumps
 from .store import Store
 
@@ -21,10 +21,11 @@ def parser():
     for name, description in {
         'init': '初始化数据库', 'seed': '创建场景', 'line': '推进水柱台架',
         'valves': '推进阀门台架', 'tail': '推进末端台架', 'step': '推进联合案例',
-        'show': '查看场景快照', 'audit': '复算场景账本', 'demo': '运行固定合成夹具',
+        'show': '查看场景快照', 'audit': '复算场景账本', 'archive': '归档已提交拍',
+        'demo': '运行固定合成夹具',
     }.items():
         command = commands.add_parser(name, help=description, description=description)
-        if name in ('seed', *contracts.INPUTS):
+        if name in ('seed', 'archive', *contracts.INPUTS):
             command.add_argument('--input', required=True, help='请求 JSON 文件')
         if name in ('show', 'audit'):
             command.add_argument('--scene', required=True, help='场景 ID')
@@ -51,6 +52,8 @@ def dispatch(args):
         data = contracts.read(args.input)
         if command == 'seed':
             return service.seed(store, data)
+        if command == 'archive':
+            return archive.archive(store, data)
         return service.advance(store, command, data)
 
 

@@ -24,8 +24,9 @@ python3 -B -m unittest discover -s tests -v
 | `valves` | `--input FILE` | 用给定压码推进阀门与气囊 |
 | `tail` | `--input FILE` | 用给定来水、锤码及需求推进罐渠 |
 | `step` | `--input FILE` | 推进联合案 |
+| `archive` | `--input FILE` | 归档联合案连续 2–8 个已提交拍 |
 | `show` | `--scene ID` | 当前版本、待办拍、设备和最近回执 |
-| `audit` | `--scene ID [--version N]` | 只读打开原库，隔离重算，报告首个差异 |
+| `audit` | `--scene ID [--version N]` | 只读打开原库，隔离重算，报告首个差异；主块失读时给降级判读 |
 | `demo` | 无 | 从固定夹具创建十二个场景，写入正常及失败对照并复算。可重复运行 |
 
 各命令支持 `--help`，全局 `--db PATH` 写在命令之前。可直接复制下例在独立数据库跑一拍，或用 `fixtures/demo.json` 的 `seed` 和 `steps` 组合其他台架的完整输入。
@@ -55,7 +56,7 @@ python3 -B -m siphon --db "$work/line.db" line --input "$work/step.json"
 
 推进公共字段为 `scene,event,expected_version,tick`。故障和旁通只接受 JSON 布尔值，默认 `false`。数值字段只接受整数。未知字段和重复 JSON 键均拒绝。两阀初始关闭、待开计数为零。`phase` 默认 `FILLING`，也可设为 `DELIVERY`、`OUTAGE` 或 `REFILL`。
 
-SQLite 以 `segments`、`line_state`、`crown_pockets`、`valves`、`surge_tanks`、`channels` 保存设备现态。联合案和阀门台架分别只使用本场景的一行气囊作气量权威。`line_steps`、`gas_legs`、`water_legs` 分开保存水柱、阀气和罐渠分录。`balances` 保存每拍守恒两侧，`events` 保存操作和规范请求，`receipts` 保存可原键重发的回执。
+SQLite 以 `segments`、`line_state`、`crown_pockets`、`valves`、`surge_tanks`、`channels` 保存设备现态。联合案和阀门台架分别只使用本场景的一行气囊作气量权威。`line_steps`、`gas_legs`、`water_legs` 分开保存水柱、阀气和罐渠分录。`balances` 保存每拍守恒两侧，`events` 保存操作和规范请求，`receipts` 保存可原键重发的回执。首次办理 `archive` 时另建 `archive_batches`、`archive_blocks`、`archive_backups` 三张表，分别保存批次元数据、主块（每拍唯一一份 `line/tail` 明细与完整回执）和两条备用原件。
 
 ## 一拍的计算
 
@@ -66,12 +67,28 @@ SQLite 以 `segments`、`line_state`、`crown_pockets`、`valves`、`surge_tanks
 5. 渠道先合并 `B=Y+m-a+b`，再实交付 `w=min(D,B)`，缺额 `D-w`，溢流 `o=max(0,B-w-5)`，结存 `Y1=B-w-o`。
 6. 阶段依次判断 `U=0` 为 `OUTAGE`，有实出为 `DELIVERY`，旧态为 `OUTAGE` 或 `REFILL` 则为 `REFILL`，其余为 `FILLING`。`phase_before` 记录拍首阶段。复供从上次已提交库存、阀位和动量接续。`m=0,w>0` 表明本拍交付来自管段实出以外的可用水，结合 `b` 和拍首渠存可追查来源。
 
+## 归档办理与主块失读判读
+
+`archive` 仅用于联合案，输入 `scene,ticks`，可选 `policy` 取 `auto`（默认）、`channel` 或 `chain`。`ticks` 是同一场景连续 2–8 个已提交拍，可连续办理互不重叠的批次。归档先在内存库从种子和规范事件整段重放，逐拍核对原回执、五类分录与复算结果；任一份有差异即报 `ARCHIVE_VERIFY_DIFFERENCE` 并整批退回，已建归档、本批尚未收走的原件和未提交的建表语句全部回滚。
+
+成功后每拍的 `line_steps`（水柱 `line`）与 `water_legs`（罐渠 `tail`）明细只在该批主块 `archive_blocks` 中各留一份，常驻库的这两张明细表删除本批行；`receipts` 收掉 `line/tail` 段落，只留事件、版本、阀门和守恒账信封。事件键与规范请求（`events`）、阀门气腿（`gas_legs`）、守恒账（`balances`）和全部设备现态继续留存。主块、备用原件和旧重复明细的删除在同一个 `BEGIN IMMEDIATE` 事务内提交，版本与待办拍不变。未归档的拍和独立台架沿用原口径，不产生任何归档表。
+
+主块完好时，`show` 的最近回执、原键重送的幂等回执、历史前缀和全量 `audit` 都经读账入口还原出与归档前完全相等的完整回执；同键异文仍报 `EVENT_CONFLICT`。归档后可继续报新拍，重送归档中的旧事件只返回原回执，版本、待办拍和设备停在新拍办完的位置。
+
+每批另外只保留两条完整原明细作为现场备用（`archive_backups`），在归档时按实际算出的交水与放罐落定，库内别处不留可替代备用原件的明细或答案：
+
+- `chain`（停供拍上下游配对）：当批内存在 `m=0、H<0、b>0、w>0` 的停供补交拍时，留该拍一条 `line_steps` 和一条 `water_legs`，可核实零管出、负锤放罐、实交来自罐内存水的整条因果链；若不存在这样的拍，显式请求 `chain` 报 `ARCHIVE_POLICY_EMPTY`。
+- `channel`（罐渠连续留档）：留两条 `water_legs`（按实交 `w`、放罐 `b`、拍序选最强的两拍），可逐拍核对整段每拍实交量。
+- `auto`：批内有停供补交拍时按 `chain` 留档，否则按 `channel`。默认优先让“停供交水是否由罐里的水补上”这一事实经得住主块失读；选择依据是本批实际的 `m、H、b、w`，不按拍号裁切。归档回执的 `policy_note`、`retention_priority` 和 `block_loss_evidence` 写明留档理由与失读后的证据范围。
+
+测试或灾演时从库里删除对应 `archive_blocks` 行即模拟主块失读。此时 `audit` 是显式降级判读：重放仍在隔离内存库进行，判读本身只读、不回填主块。残存备用原件按场景、拍和分录种类与复演逐项核对——原件有差异照常报带 `tick,object,field` 的 `AUDIT_DIFFERENCE`；原件缺失的 `line/tail` 分录和全部原回执只给复算值并标注 `evidence="recomputed"`，有原件支撑的标注 `evidence="original"`，事件、气腿、守恒账始终标 `original`。降级结果 `ok=false、degraded=true`，不能返回原有的全量通过，复算回执也不会通过 `show` 或原键重送冒充旧事件的原回执（读账报 `ARCHIVE_BLOCK_MISSING`）。
+
 ## 核账、冲突与恢复
 
 - 局部气账核对 `G+gas_in=G1+gas_out`。水柱核对 `sum(V)+i=sum(V1)+m`，此处 `V1` 指三段末态向量。
 - 罐渠核对 `T+Y+m=T1+Y1+w+o`。联合案核对 `sum(V)+T+Y+i=sum(V末)+T1+Y1+w+o`。缺供、溢流和阀故障均可正常提交并复算。
 - 写事务使用 `BEGIN IMMEDIATE`，忙等待上限 500 ms。成功后版本及待办拍各加一。同场景同种子返回创建回执，异文报 `SEED_CONFLICT`。同事件、操作、规范输入返回原回执，异文报 `EVENT_CONFLICT`。失败写入整拍回滚，修复后可带原键重试。
-- 错误输出 JSON 且退出非零。`INPUT_INVALID` 指明输入字段，`MODE_MISMATCH`、`VERSION_CONFLICT`、`TICK_MISMATCH`、`LIMIT_REACHED` 标明推进原因，`BUSY` 可重试。`SCENE_NOT_FOUND` 表示场景未知，`SCHEMA_VERSION` 表示尚未初始化或版本不兼容，`DATABASE_ERROR` 表示 SQLite 操作失败。
+- 错误输出 JSON 且退出非零。`INPUT_INVALID` 指明输入字段，`MODE_MISMATCH`、`VERSION_CONFLICT`、`TICK_MISMATCH`、`LIMIT_REACHED` 标明推进原因，`BUSY` 可重试。`SCENE_NOT_FOUND` 表示场景未知，`SCHEMA_VERSION` 表示尚未初始化或版本不兼容，`DATABASE_ERROR` 表示 SQLite 操作失败。归档另有 `ARCHIVE_RANGE_INVALID`（拍段超出现有版本或与既有批次重叠）、`ARCHIVE_VERIFY_DIFFERENCE`（归档前核对发现差异，整批退回）、`ARCHIVE_POLICY_EMPTY`（显式 `chain` 但批内无停供放罐补交拍）、`ARCHIVE_BLOCK_MISSING`（主块失读后仍要求读原回执）。
 - 历史 `audit` 从种子和规范事件复算指定前缀。全量审计同时比较设备与场景现态。`AUDIT_DIFFERENCE` 给出 `tick,object,field`。版本 0 代表空事件前缀。可先用 `show` 定位版本，再选定审计前缀。
 
 ## 合成演示结果

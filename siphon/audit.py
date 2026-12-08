@@ -54,7 +54,12 @@ def compare(scene, tick, table, expected, actual):
         fail(scene, tick, table, field)
 
 
+def _restored_row(tick, table, value):
+    return {'tick': tick, table: dumps(value)}
+
+
 def run(store, scene, version=None):
+    from . import archive
     contracts.identifier(scene, 'scene')
     with store.transaction(), Store(':memory:') as replay:
         store.require_schema()
@@ -62,6 +67,7 @@ def run(store, scene, version=None):
         target = current['version'] if version is None else version
         if type(target) is not int or not 0 <= target <= current['version']:
             contracts.invalid('version')
+        ledger = archive.read_ledger(store, scene)
         replay.initialize()
         try:
             origin = json.loads(current['seed'], object_pairs_hook=contracts.pairs,
@@ -75,6 +81,7 @@ def run(store, scene, version=None):
             fail(scene, origin['limit'] + 1, 'scenes', 'version')
         journals = {table: {row['tick']: row for row in store.rows(table, scene, None if version is None else target)}
                     for table in JOURNALS}
+        evidence = []
         for tick in range(1, target + 1):
             event = journals['events'].get(tick)
             if event is None:
@@ -87,14 +94,58 @@ def run(store, scene, version=None):
                 service.advance(replay, event['operation'], request)
             except (Error, KeyError, AttributeError, TypeError, ValueError, RecursionError) as exc:
                 fail(scene, tick, 'events', 'request', reason=getattr(exc, 'code', type(exc).__name__))
+            batch_id = ledger['tick_batch'].get(tick)
+            archived = batch_id is not None
+            degraded = archived and batch_id in ledger['missing']
+            entry = dict(tick=tick, batch_id=batch_id) if degraded else None
             for table, actual_rows in journals.items():
                 expected = replay.at_tick(table, scene, tick)
                 actual = actual_rows.get(tick)
-                if expected is None and actual is None:
+                if not archived or table not in archive.DETAIL_TABLES + ('receipts',):
+                    if expected is None and actual is None:
+                        continue
+                    if expected is None or actual is None:
+                        fail(scene, tick, table, 'row')
+                    compare(scene, tick, table, expected, actual)
+                    if entry is not None:
+                        entry[table] = 'original'
                     continue
-                if expected is None or actual is None:
-                    fail(scene, tick, table, 'row')
-                compare(scene, tick, table, expected, actual)
+                if not degraded:
+                    block = ledger['blocks'][batch_id]
+                    if table == 'receipts':
+                        restored = block['receipts'][str(tick)]
+                        compare(scene, tick, table, expected,
+                                _restored_row(tick, 'result', restored))
+                        trimmed = {key: value for key, value in restored.items()
+                                   if key not in ('line', 'tail')}
+                        if actual is None or actual['tick'] != tick or json.loads(actual['result']) != trimmed:
+                            fail(scene, tick, table, 'row')
+                    else:
+                        compare(scene, tick, table, expected,
+                                _restored_row(tick, 'detail',
+                                              block['details'][str(tick)][table]))
+                        if actual is not None:
+                            fail(scene, tick, table, 'row')
+                    continue
+                if table == 'receipts':
+                    recomputed = json.loads(expected['result'])
+                    trimmed = {key: value for key, value in recomputed.items()
+                               if key not in ('line', 'tail')}
+                    if actual is None or json.loads(actual['result']) != trimmed:
+                        fail(scene, tick, table, 'row')
+                    entry['receipts'] = dict(evidence='recomputed', receipt=recomputed)
+                    continue
+                recomputed = json.loads(expected['detail'])
+                backup = ledger['backups'].get((tick, table))
+                if backup is not None:
+                    mismatch = difference(backup, recomputed, 'detail')
+                    if mismatch:
+                        fail(scene, tick, table, mismatch)
+                    entry[table] = dict(evidence='original', detail=backup)
+                else:
+                    entry[table] = dict(evidence='recomputed', detail=recomputed)
+            if entry is not None:
+                evidence.append(entry)
         if version is None:
             extra = [(tick, table) for table, rows in journals.items() for tick in rows if not 1 <= tick <= target]
             if extra:
@@ -103,9 +154,15 @@ def run(store, scene, version=None):
             field = difference(dict(replay.scene(scene)), dict(current))
             if field:
                 fail(scene, target, 'scenes', field)
-            actual = store.devices(scene)
+            actual_devices = store.devices(scene)
             for table, expected in replay.devices(scene).items():
-                field = difference(expected, actual[table])
+                field = difference(expected, actual_devices[table])
                 if field:
                     fail(scene, target, table, field)
-        return dict(scene=scene, version=target, checked_ticks=target, current_devices=version is None, ok=True)
+        result = dict(scene=scene, version=target, checked_ticks=target,
+                      current_devices=version is None, ok=not evidence)
+        if ledger['batches']:
+            result['degraded'] = bool(evidence)
+            result['missing_blocks'] = sorted(ledger['missing'])
+            result['evidence'] = evidence
+        return result

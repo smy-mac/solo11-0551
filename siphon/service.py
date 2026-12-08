@@ -2,7 +2,7 @@
 
 import json
 
-from . import contracts, line, tail, valves
+from . import archive, contracts, line, tail, valves
 from .contracts import Error, dumps
 
 
@@ -61,7 +61,7 @@ def advance(store, operation, data, *, before_commit=None):
         if previous:
             if (previous['operation'], previous['request']) != (operation, canonical):
                 raise Error('EVENT_CONFLICT', scene=scene, event=event)
-            return store.receipt(scene, previous['tick'])
+            return archive.stored_receipt(store, scene, previous['tick'])
         origin = json.loads(row['seed'])
         mode = origin['mode']
         if mode != ('joint' if operation == 'step' else operation):
@@ -147,4 +147,4 @@ def show(store, scene):
         origin = json.loads(row['seed'])
         return dict(scene=scene, mode=origin['mode'], limit=origin['limit'], version=row['version'],
                     next_tick=row['next_tick'], devices=store.devices(scene),
-                    last_receipt=store.receipt(scene, row['version']))
+                    last_receipt=archive.stored_receipt(store, scene, row['version']))
